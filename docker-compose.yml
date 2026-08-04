@@ -1,0 +1,282 @@
+networks:
+ casino-net:
+  driver: bridge
+
+volumes:
+ sqlserver-data:
+ rabbitmq-data:
+ seaweedfs-data:
+
+services:
+ # ─────────────────────────────────────────
+ # SQL SERVER
+ # ─────────────────────────────────────────
+ sqlserver:
+  build:
+   context: ./infrastructure/sqlserver
+   dockerfile: Dockerfile
+  container_name: casino-sqlserver
+  environment:
+   SA_PASSWORD: "Casino@2026!"
+   ACCEPT_EULA: "Y"
+   MSSQL_PID: "Developer"
+  ports:
+   - "14330:1433"
+  volumes:
+   - sqlserver-data:/var/opt/mssql
+  networks:
+   - casino-net
+  healthcheck:
+   test:
+    - "CMD-SHELL"
+    - >
+     /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Casino@2026!" -No -Q "SELECT 1" > /dev/null 2>&1
+   interval: 15s
+   timeout: 10s
+   retries: 15
+   start_period: 30s
+
+ # ─────────────────────────────────────────
+ # RABBITMQ
+ # ─────────────────────────────────────────
+ rabbitmq:
+  image: rabbitmq:3.13-management
+  container_name: casino-rabbitmq
+  environment:
+   RABBITMQ_DEFAULT_USER: casino
+   RABBITMQ_DEFAULT_PASS: casino123
+  ports:
+   - "5672:5672"
+   - "15672:15672"
+  volumes:
+   - rabbitmq-data:/var/lib/rabbitmq
+  networks:
+   - casino-net
+  healthcheck:
+   test: ["CMD", "rabbitmq-diagnostics", "ping"]
+   interval: 10s
+   timeout: 5s
+   retries: 10
+   start_period: 20s
+
+ # ─────────────────────────────────────────
+ # SEAWEEDFS — Master
+ # ─────────────────────────────────────────
+ seaweedfs-master:
+  image: chrislusf/seaweedfs:latest
+  container_name: casino-seaweedfs-master
+  command: master -ip=seaweedfs-master -port=9333
+  ports:
+   - "9333:9333"
+  networks:
+   - casino-net
+
+ # ─────────────────────────────────────────
+ # SEAWEEDFS — Volume
+ # ─────────────────────────────────────────
+ seaweedfs-volume:
+  image: chrislusf/seaweedfs:latest
+  container_name: casino-seaweedfs-volume
+  command: volume -mserver=seaweedfs-master:9333 -port=8080 -dir=/data
+  ports:
+   - "8080:8080"
+  volumes:
+   - seaweedfs-data:/data
+  depends_on:
+   - seaweedfs-master
+  networks:
+   - casino-net
+
+ # ─────────────────────────────────────────
+ # SEAWEEDFS — Filer
+ # ─────────────────────────────────────────
+ seaweedfs-filer:
+  image: chrislusf/seaweedfs:latest
+  container_name: casino-seaweedfs-filer
+  command: filer -master=seaweedfs-master:9333 -port=8888
+  ports:
+   - "8888:8888"
+  depends_on:
+   - seaweedfs-master
+   - seaweedfs-volume
+  networks:
+   - casino-net
+
+ # ─────────────────────────────────────────
+ # AUTH SERVICE
+ # ─────────────────────────────────────────
+ auth-service:
+  build:
+   context: ./src/AuthService
+   dockerfile: Dockerfile
+  container_name: casino-auth
+  environment:
+   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+   ASPNETCORE_URLS: ${ASPNETCORE_URLS}
+   ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection}
+   Jwt__Secret: ${Jwt__Secret}
+   Jwt__Issuer: ${Jwt__Issuer}
+   Jwt__Audience: ${Jwt__Audience}
+   Jwt__ExpirationMinutes: ${Jwt__ExpirationMinutes}
+   IpRateLimiting__EnableEndpointRateLimiting: ${IpRateLimiting__EnableEndpointRateLimiting}
+   IpRateLimiting__StackBlockedRequests: ${IpRateLimiting__StackBlockedRequests}
+   IpRateLimiting__RealIpHeader: ${IpRateLimiting__RealIpHeader}
+   IpRateLimiting__ClientIdHeader: ${IpRateLimiting__ClientIdHeader}
+   IpRateLimiting__HttpStatusCode: ${IpRateLimiting__HttpStatusCode}
+   IpRateLimiting__QuotaExceededResponse__Content: ${IpRateLimiting__QuotaExceededResponse__Content}
+   IpRateLimiting__QuotaExceededResponse__ContentType: ${IpRateLimiting__QuotaExceededResponse__ContentType}
+   IpRateLimiting__GeneralRules__0__Endpoint: ${IpRateLimiting__GeneralRules__0__Endpoint}
+   IpRateLimiting__GeneralRules__0__Period: ${IpRateLimiting__GeneralRules__0__Period}
+   IpRateLimiting__GeneralRules__0__Limit: ${IpRateLimiting__GeneralRules__0__Limit}
+   IpRateLimiting__GeneralRules__1__Endpoint: ${IpRateLimiting__GeneralRules__1__Endpoint}
+   IpRateLimiting__GeneralRules__1__Period: ${IpRateLimiting__GeneralRules__1__Period}
+   IpRateLimiting__GeneralRules__1__Limit: ${IpRateLimiting__GeneralRules__1__Limit}
+  ports:
+   - "5001:8080"
+  depends_on:
+   sqlserver:
+    condition: service_healthy
+  networks:
+   - casino-net
+  restart: on-failure
+
+ # ─────────────────────────────────────────
+ # CONTROL SERVICE
+ # ─────────────────────────────────────────
+ control-service:
+  build:
+   context: ./src/ControlService
+   dockerfile: Dockerfile
+  container_name: casino-control
+  environment:
+   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+   ASPNETCORE_URLS: ${ASPNETCORE_URLS}
+   ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection}
+   RabbitMQ__Host: ${RabbitMQ__Host}
+   RabbitMQ__User: ${RabbitMQ__User}
+   RabbitMQ__Password: ${RabbitMQ__Password}
+   SeaweedFS__FilerUrl: ${SeaweedFS__FilerUrl}
+   Upload__MaxFileSizeMB: ${Upload__MaxFileSizeMB}
+   Jwt__Secret: ${Jwt__Secret}
+   Jwt__Issuer: ${Jwt__Issuer}
+   Jwt__Audience: ${Jwt__Audience}
+  ports:
+   - "5002:8080"
+  depends_on:
+   sqlserver:
+    condition: service_healthy
+   rabbitmq:
+    condition: service_healthy
+  networks:
+   - casino-net
+  restart: on-failure
+
+ # ─────────────────────────────────────────
+ # BULK LOAD SERVICE
+ # ─────────────────────────────────────────
+ bulkload-service:
+  build:
+   context: ./src/BulkLoadService
+   dockerfile: Dockerfile
+  container_name: casino-bulkload
+  environment:
+   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+   ASPNETCORE_URLS: ${ASPNETCORE_URLS}
+   ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection}
+   RabbitMQ__Host: ${RabbitMQ__Host}
+   RabbitMQ__User: ${RabbitMQ__User}
+   RabbitMQ__Password: ${RabbitMQ__Password}
+   SeaweedFS__FilerUrl: ${SeaweedFS__FilerUrl}
+  ports:
+   - "5003:8080"
+  depends_on:
+   sqlserver:
+    condition: service_healthy
+   rabbitmq:
+    condition: service_healthy
+  networks:
+   - casino-net
+  restart: on-failure
+
+ # ─────────────────────────────────────────
+ # NOTIFICATION SERVICE
+ # ─────────────────────────────────────────
+ notification-service:
+  build:
+   context: ./src/NotificationService
+   dockerfile: Dockerfile
+  container_name: casino-notification
+  environment:
+   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+   ASPNETCORE_URLS: ${ASPNETCORE_URLS}
+   ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection}
+   RabbitMQ__Host: ${RabbitMQ__Host}
+   RabbitMQ__User: ${RabbitMQ__User}
+   RabbitMQ__Password: ${RabbitMQ__Password}
+   Mail__Host: ${Mail__Host}
+   Mail__Port: ${Mail__Port}
+   Mail__User: ${Mail__User}
+   Mail__Password: ${Mail__Password}
+   Mail__FromName: ${Mail__FromName}
+  ports:
+   - "5004:8080"
+  depends_on:
+   sqlserver:
+    condition: service_healthy
+   rabbitmq:
+    condition: service_healthy
+  networks:
+   - casino-net
+  restart: on-failure
+
+ # ─────────────────────────────────────────
+ # API GATEWAY
+ # ─────────────────────────────────────────
+ api-gateway:
+  build:
+   context: ./src/ApiGateway
+   dockerfile: Dockerfile
+  container_name: casino-gateway
+  environment:
+   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT}
+   ASPNETCORE_URLS: ${ASPNETCORE_URLS}
+   Jwt__Secret: ${Jwt__Secret}
+   Jwt__Issuer: ${Jwt__Issuer}
+   Jwt__Audience: ${Jwt__Audience}
+   Services__Auth: ${Services__Auth}
+   Services__Control: ${Services__Control}
+   # Services__BulkLoad: "http://bulkload-service:8080" # Descomentar si expone API HTTP
+   # Services__Notification: "http://notification-service:8080" # Descomentar si expone API HTTP
+
+   # CORS (opcional, configurable)
+   Cors__Origins: ${Cors__Origins}
+
+   # Logging
+   Serilog__MinimumLevel__Default: "Information"
+   Serilog__MinimumLevel__Override__Microsoft: "Warning"
+  ports:
+   - "5000:8080"
+  depends_on:
+   - auth-service
+   - control-service
+   # - bulkload-service # Solo si se expone en YARP
+   # - notification-service # Solo si se expone en YARP
+  networks:
+   - casino-net
+  restart: on-failure
+
+ # ─────────────────────────────────────────
+ # FRONTEND REACT
+ # ─────────────────────────────────────────
+ frontend:
+  build:
+   context: ./src/Frontend
+   dockerfile: Dockerfile
+  container_name: casino-frontend
+  ports:
+   - "3000:80"
+  depends_on:
+   - api-gateway
+  networks:
+   - casino-net
+  restart: on-failure

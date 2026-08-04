@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "BulkLoadService.API": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:50178;http://localhost:50179"
+    }
+  }
+}
