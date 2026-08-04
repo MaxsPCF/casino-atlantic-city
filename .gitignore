@@ -28,6 +28,8 @@ artifacts/
 
 # MSBuild
 *.binlog
+*.pdb
+*.cache
 
 # Visual Studio
 .vs/
@@ -110,6 +112,10 @@ docker-compose.local.yml
 *.ndf
 *.bak
 *.sql.bak
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
 
 # ─────────────────────────────────────────────
 # Logs
