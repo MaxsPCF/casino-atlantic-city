@@ -35,16 +35,29 @@ namespace ControlService.Application.UseCases.Queries.Handlers
         }
     }
 
-    public class GetDatosProcesadosQueryHandler : IRequestHandler<GetDatosProcesadosQuery, object>
+    public class GetDatosProcesadosQueryHandler : IRequestHandler<GetDatosProcesadosQuery, DatosProcesadosResponse>
     {
         private readonly ICargaArchivoRepository _repo;
+
         public GetDatosProcesadosQueryHandler(ICargaArchivoRepository repo) => _repo = repo;
 
-        public async Task<object> Handle(GetDatosProcesadosQuery request, CancellationToken ct)
+        public async Task<DatosProcesadosResponse> Handle(GetDatosProcesadosQuery request, CancellationToken ct)
         {
-            // Returns carga detail — datos are queried by BulkLoad service's own endpoint
-            var c = await _repo.GetByIdAsync(request.CargaId);
-            return new { cargaId = request.CargaId, page = request.Page, size = request.Size };
+            var (items, totalRecords) = await _repo.GetPagedAsync(request.CargaId, request.Page, request.Size);
+
+            var totalPages = (int)Math.Ceiling(totalRecords / (double)request.Size);
+
+            return new DatosProcesadosResponse
+            {
+                CargaId = request.CargaId,
+                Page = request.Page,
+                PageSize = request.Size,
+                TotalRecords = totalRecords,
+                TotalPages = totalPages,
+                HasNextPage = request.Page < totalPages,
+                HasPreviousPage = request.Page > 1,
+                Items = items
+            };
         }
     }
 }

@@ -1,3 +1,4 @@
+using ControlService.API.Models;
 using ControlService.Application.UseCases.Commands;
 using ControlService.Application.UseCases.Queries;
 using MediatR;
@@ -25,18 +26,19 @@ public class UploadController : ControllerBase
     [HttpPost]
     [EnableRateLimiting("upload")]
     [Consumes("multipart/form-data")]
-    public async Task<IActionResult> Upload([FromForm] IFormFile file, [FromForm] string periodo)
+    public async Task<IActionResult> Upload([FromForm] UploadRequest request)
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                      ?? User.FindFirst("sub")?.Value ?? "0");
         var userEmail = User.FindFirst(ClaimTypes.Email)?.Value
                      ?? User.FindFirst("email")?.Value ?? "";
 
-        _logger.LogInformation("Upload request from {Email} for period {Periodo}", userEmail, periodo);
+        _logger.LogInformation("Upload request from {Email} for period {Periodo}", userEmail, request.Periodo);
 
-        var result = await _mediator.Send(new UploadFileCommand(file, periodo, userId, userEmail));
+        var result = await _mediator.Send(new UploadFileCommand(request.File, request.Periodo, userId, userEmail));
         return Ok(result);
     }
+
 
     [HttpGet("historial")]
     public async Task<IActionResult> GetHistorial()

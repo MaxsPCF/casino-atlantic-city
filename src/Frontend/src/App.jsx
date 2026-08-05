@@ -100,7 +100,7 @@ function LoginScreen({ onLogin }) {
       }}>
         {/* Logo */}
         <div style={{ textAlign: "center", marginBottom: 40 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>🎰</div>
+          <div style={{ fontSize: 40, marginBottom: 8 }}>|7|7|7|</div>
           <h1 style={{ color: "#f0c040", margin: 0, fontSize: 24, fontWeight: 800, letterSpacing: "-0.02em" }}>
             ATLANTIC CITY
           </h1>
@@ -164,7 +164,7 @@ function LoginScreen({ onLogin }) {
         </form>
 
         <p style={{ color: "#333", textAlign: "center", fontSize: 12, marginTop: 24 }}>
-          admin@casino.com · Admin@2026
+          maxs.admin@casino.com - Admin@2026
         </p>
       </div>
     </div>
@@ -238,11 +238,11 @@ function UploadScreen({ token }) {
       {/* Periodo */}
       <div style={{ marginBottom: 24 }}>
         <label style={{ display: "block", color: "#888", fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", marginBottom: 8, textTransform: "uppercase" }}>
-          Período (ej: 2025-01)
+          Período (ej: 2026-01)
         </label>
         <input
           type="text" value={periodo} onChange={e => setPeriodo(e.target.value)}
-          placeholder="2025-01"
+          placeholder="2026-01"
           style={{
             width: "100%", maxWidth: 300, padding: "12px 16px", background: "#1a1a2e",
             border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8,
@@ -315,13 +315,13 @@ function HistorialScreen({ token, onSelectCarga }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
         <h2 style={{ color: "#f0c040", margin: 0, fontSize: 22, fontWeight: 800 }}>
-          📋 Historial de Cargas
+          Historial de Cargas
         </h2>
         <button onClick={fetchCargas} style={{
           background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
           color: "#888", padding: "8px 16px", borderRadius: 8, cursor: "pointer", fontSize: 13,
           fontFamily: "'DM Sans', sans-serif"
-        }}>↻ Actualizar</button>
+        }}>Actualizar</button>
       </div>
 
       {loading ? (
@@ -416,7 +416,7 @@ function DetalleScreen({ token, cargaId, onBack }) {
         background: "none", border: "none", color: "#f0c040", cursor: "pointer",
         fontSize: 14, padding: "0 0 20px", fontFamily: "'DM Sans', sans-serif",
         display: "flex", alignItems: "center", gap: 6
-      }}>← Volver al historial</button>
+      }}> 🔙 Volver al historial</button>
 
       {carga && (
         <div style={{ marginBottom: 32 }}>
@@ -512,8 +512,8 @@ export default function App() {
   if (!auth) return <LoginScreen onLogin={handleLogin} />;
 
   const NAV_ITEMS = [
-    { id: "upload", icon: "|-|", label: "Nueva Carga" },
-    { id: "historial", icon: "|-|-|", label: "Historial" },
+    { id: "upload", icon: "-", label: "Nueva Carga" },
+    { id: "historial", icon: "-", label: "Historial" },
   ];
 
   return (

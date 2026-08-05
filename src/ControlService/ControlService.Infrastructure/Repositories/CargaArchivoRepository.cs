@@ -51,5 +51,34 @@ namespace ControlService.Infrastructure.Repositories
             await conn.ExecuteAsync(
                 "EXEC sp_ActualizarEstadoCarga @Id, @Estado", new { Id = id, Estado = estado });
         }
+
+        public async Task<(IEnumerable<DataProcesada> Items, int TotalRecords)> GetPagedAsync(int cargaId, int page, int pageSize)
+        {
+            using var conn = _factory.CreateConnection();
+
+            // Calcular el offset
+            var offset = (page - 1) * pageSize;
+
+            // Query para contar total de registros
+            var countSql = "SELECT COUNT(1) FROM DataProcesada WHERE CargaArchivoId = @CargaId";
+            var totalRecords = await conn.ExecuteScalarAsync<int>(countSql, new { CargaId = cargaId });
+
+            // Query paginada (sintaxis para SQL Server, ajusta según tu BD)
+            var dataSql = @"
+            SELECT * FROM DataProcesada 
+            WHERE CargaArchivoId = @CargaId 
+            ORDER BY FechaRegistro DESC 
+            OFFSET @Offset ROWS 
+            FETCH NEXT @PageSize ROWS ONLY";
+
+            var items = await conn.QueryAsync<DataProcesada>(dataSql, new
+            {
+                CargaId = cargaId,
+                Offset = offset,
+                PageSize = pageSize
+            });
+
+            return (items, totalRecords);
+        }
     }
 }

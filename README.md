@@ -81,6 +81,11 @@ docker-compose ps
 
 ## Credenciales de prueba
 
+### Nota:
+
+para cargar los usuarios de prueba ejecuta el servicio `CargainicialusuariosPruebas`
+se encuentra en el archivo del postman.
+
 | Usuario                  | Contraseña    | Rol      |
 | ------------------------ | ------------- | -------- |
 | maxs.admin@casino.com    | Admin@2026    | Admin    |
@@ -251,3 +256,11 @@ docker-compose down -v  # eliminar volúmenes también
 | Frontend React                   | Login, Upload, Historial, Detalle |
 | Global Exception Middleware      | Todos los servicios               |
 | Estados en tiempo real (polling) | Frontend                          |
+
+---
+
+## Extras
+
+algunos emojis unicode para los codigos
+
+https://www.w3schools.com/charsets/ref_emoji_symbols.asp

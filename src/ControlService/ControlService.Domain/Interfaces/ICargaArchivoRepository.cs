@@ -9,5 +9,6 @@ namespace ControlService.Domain.Interfaces
         Task<CargaArchivo?> GetByIdAsync(int id);
         Task<string?> GetEstadoPorPeriodoAsync(string periodo);
         Task UpdateEstadoAsync(int id, string estado);
+        Task<(IEnumerable<DataProcesada> Items, int TotalRecords)> GetPagedAsync(int cargaId, int page, int pageSize);
     }
 }

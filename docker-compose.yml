@@ -6,6 +6,7 @@ volumes:
  sqlserver-data:
  rabbitmq-data:
  seaweedfs-data:
+ seaweedfs-master-data:
 
 services:
  # ─────────────────────────────────────────
@@ -17,7 +18,7 @@ services:
    dockerfile: Dockerfile
   container_name: casino-sqlserver
   environment:
-   SA_PASSWORD: "Casino@2026!"
+   SA_PASSWORD: ${SA_PASSWORD}
    ACCEPT_EULA: "Y"
    MSSQL_PID: "Developer"
   ports:
@@ -27,14 +28,11 @@ services:
   networks:
    - casino-net
   healthcheck:
-   test:
-    - "CMD-SHELL"
-    - >
-     /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Casino@2026!" -No -Q "SELECT 1" > /dev/null 2>&1
+   test: ["CMD-SHELL", '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P ${SA_PASSWORD} -C -Q "SELECT 1" > /dev/null 2>&1']
    interval: 15s
    timeout: 10s
    retries: 15
-   start_period: 30s
+   start_period: 60s
 
  # ─────────────────────────────────────────
  # RABBITMQ
@@ -43,8 +41,8 @@ services:
   image: rabbitmq:3.13-management
   container_name: casino-rabbitmq
   environment:
-   RABBITMQ_DEFAULT_USER: casino
-   RABBITMQ_DEFAULT_PASS: casino123
+   RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+   RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
   ports:
    - "5672:5672"
    - "15672:15672"
@@ -60,47 +58,120 @@ services:
    start_period: 20s
 
  # ─────────────────────────────────────────
+ # SEAWEEDFS — Permissions Init
+ # ─────────────────────────────────────────
+ seaweedfs-permissions:
+  image: alpine:latest
+  container_name: casino-seaweedfs-permissions
+  command: |
+   sh -c '
+     echo "Configurando permisos para SeaweedFS..."
+     mkdir -p /data/master /data/volume
+     chown -R 1000:1000 /data/master /data/volume 2>/dev/null || true
+     chmod -R 777 /data/master /data/volume
+     touch /data/master/.write_test && rm /data/master/.write_test
+     echo "Permisos configurados exitosamente"
+   '
+  volumes:
+   - seaweedfs-master-data:/data/master
+   - seaweedfs-data:/data/volume
+  networks:
+   - casino-net
+
+ # ─────────────────────────────────────────
  # SEAWEEDFS — Master
  # ─────────────────────────────────────────
  seaweedfs-master:
-  image: chrislusf/seaweedfs:latest
+  build:
+   context: .
+   dockerfile: Dockerfile.seaweedfs
   container_name: casino-seaweedfs-master
-  command: master -ip=seaweedfs-master -port=9333
+  depends_on:
+   seaweedfs-permissions:
+    condition: service_completed_successfully
+  command:
+   - "master"
+   - "-ip=seaweedfs-master"
+   - "-port=9333"
+   - "-mdir=/data/master"
+   - "-volumeSizeLimitMB=1024"
+   - "-defaultReplication=000"
   ports:
    - "9333:9333"
+  volumes:
+   - seaweedfs-master-data:/data/master
   networks:
    - casino-net
+  user: "1000:1000"
+  healthcheck:
+   test: ["CMD-SHELL", "pgrep -f 'weed master' > /dev/null 2>&1 || exit 1"]
+   interval: 10s
+   timeout: 5s
+   retries: 5
+   start_period: 20s
 
  # ─────────────────────────────────────────
  # SEAWEEDFS — Volume
  # ─────────────────────────────────────────
  seaweedfs-volume:
-  image: chrislusf/seaweedfs:latest
+  build:
+   context: .
+   dockerfile: Dockerfile.seaweedfs
   container_name: casino-seaweedfs-volume
-  command: volume -mserver=seaweedfs-master:9333 -port=8080 -dir=/data
+  depends_on:
+   seaweedfs-master:
+    condition: service_healthy
+  command:
+   - "volume"
+   - "-mserver=seaweedfs-master:9333"
+   - "-port=8080"
+   - "-dir=/data"
+   - "-max=100"
+   - "-dataCenter=dc1"
+   - "-rack=rack1"
   ports:
    - "8080:8080"
   volumes:
    - seaweedfs-data:/data
-  depends_on:
-   - seaweedfs-master
   networks:
    - casino-net
+  user: "1000:1000"
+  healthcheck:
+   test: ["CMD-SHELL", "pgrep -f 'weed volume' > /dev/null 2>&1 || exit 1"]
+   interval: 10s
+   timeout: 5s
+   retries: 5
+   start_period: 20s
 
  # ─────────────────────────────────────────
  # SEAWEEDFS — Filer
  # ─────────────────────────────────────────
  seaweedfs-filer:
-  image: chrislusf/seaweedfs:latest
+  build:
+   context: .
+   dockerfile: Dockerfile.seaweedfs
   container_name: casino-seaweedfs-filer
-  command: filer -master=seaweedfs-master:9333 -port=8888
+  depends_on:
+   seaweedfs-master:
+    condition: service_healthy
+   seaweedfs-volume:
+    condition: service_healthy
+  command:
+   - "filer"
+   - "-master=seaweedfs-master:9333"
+   - "-port=8888"
+   - "-ip=seaweedfs-filer"
   ports:
    - "8888:8888"
-  depends_on:
-   - seaweedfs-master
-   - seaweedfs-volume
   networks:
    - casino-net
+  user: "1000:1000"
+  healthcheck:
+   test: ["CMD-SHELL", "pgrep -f 'weed filer' > /dev/null 2>&1 || exit 1"]
+   interval: 10s
+   timeout: 5s
+   retries: 5
+   start_period: 20s
 
  # ─────────────────────────────────────────
  # AUTH SERVICE
@@ -167,6 +238,8 @@ services:
     condition: service_healthy
    rabbitmq:
     condition: service_healthy
+   seaweedfs-filer:
+    condition: service_healthy
   networks:
    - casino-net
   restart: on-failure
@@ -193,6 +266,8 @@ services:
    sqlserver:
     condition: service_healthy
    rabbitmq:
+    condition: service_healthy
+   seaweedfs-filer:
     condition: service_healthy
   networks:
    - casino-net
@@ -245,13 +320,7 @@ services:
    Jwt__Audience: ${Jwt__Audience}
    Services__Auth: ${Services__Auth}
    Services__Control: ${Services__Control}
-   # Services__BulkLoad: "http://bulkload-service:8080" # Descomentar si expone API HTTP
-   # Services__Notification: "http://notification-service:8080" # Descomentar si expone API HTTP
-
-   # CORS (opcional, configurable)
    Cors__Origins: ${Cors__Origins}
-
-   # Logging
    Serilog__MinimumLevel__Default: "Information"
    Serilog__MinimumLevel__Override__Microsoft: "Warning"
   ports:
@@ -259,8 +328,6 @@ services:
   depends_on:
    - auth-service
    - control-service
-   # - bulkload-service # Solo si se expone en YARP
-   # - notification-service # Solo si se expone en YARP
   networks:
    - casino-net
   restart: on-failure
