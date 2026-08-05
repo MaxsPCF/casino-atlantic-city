@@ -261,6 +261,21 @@ docker-compose down -v  # eliminar volúmenes también
 
 ## Extras
 
-algunos emojis unicode para los codigos
+- algunos emojis unicode para los codigos
 
 https://www.w3schools.com/charsets/ref_emoji_symbols.asp
+
+- otro dato importante para ejecutar los comandos de docker-compose sin problemas
+  desactiva tu ip version 6 solo para generar las imagenes del docker.
+
+tecla: windows + R -> ncpa.cpl -> clic secundario en tu red wifi
+-> desactiva la opcion (Habilitar el protocolo de internet versión 6 (TCP/IPv6))
+
+- Si vas utilizar tu correo Gmail para el envio de notificaciones, tienes que crear una
+  contraseña para aplicación ya que desde el año 2022 google tiene la verificación en dos pasos (2FA)
+
+      - desde el navegador que te encuentres logeado a tu cuenta gmail ingresa al siguiente link
+      https://myaccount.google.com/apppasswords
+      crea tu app con un nombre y al dar Crear.
+      - Google te mostrará una contraseña de 16 caracteres en una ventana amarilla.
+      Cópiala de inmediato, porque después de cerrar esa ventana no podrás volver a verla
